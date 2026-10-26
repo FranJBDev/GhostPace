@@ -1,0 +1,68 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+
+# Files for the Dalvik/ART VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (SDK path, etc.)
+local.properties
+
+# Log files
+*.log
+
+# Android Studio generated files and folders
+.idea/
+.gradle/
+captures/
+err.log
+stdout.log
+*.iml
+.externalNativeBuild/
+.cxx/
+output.json
+
+# Keystore files
+*.jks
+*.keystore
+
+# External/Third-party libraries
+*.jar
+*.aar
+
+# OS-specific files
+# Windows
+Thumbs.db
+desktop.ini
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Thumbnails
+._*
+
+# Files that might be old or temporary
+*.swp
+*~
+
+# Google Services / Firebase (Opcional: ignóralo si es un repo público y no quieres exponer credenciales)
+# google-services.json
+
+# Android Profiling
+*.hprof
+
