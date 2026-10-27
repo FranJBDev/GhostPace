@@ -461,6 +461,10 @@ fun RunScreen(
                     // Finish / Stop Button
                     Button(
                         onClick = {
+                            if (isMetronomeEnabled) {
+                                musicManager.toggleMetronome()
+                            }
+
                             // Stop service
                             context.startService(Intent(context, TrackingService::class.java).apply {
                                 action = TrackingService.ACTION_STOP
@@ -480,6 +484,13 @@ fun RunScreen(
                                 targetCadenceBpm = cadenceBpm,
                                 points = trackingData.points
                             )
+                            // Checa si la carrera tiene suficientes puntos, sino no guarda
+                            if (trackingData.points.size < 2 || trackingData.distanceMeters < 10f) {
+                                context.startService(Intent(context, TrackingService::class.java).apply {
+                                    action = TrackingService.ACTION_STOP
+                                })
+                                return@Button
+                            }
 
                             // Save to repository
                             repository.saveWorkout(workout)
