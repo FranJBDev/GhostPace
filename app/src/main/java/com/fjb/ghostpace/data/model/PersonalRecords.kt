@@ -3,6 +3,9 @@ package com.fjb.ghostpace.data.model
 data class PersonalRecords(
     val fastest1kPaceSeconds: Long = 0L,
     val fastest5kPaceSeconds: Long = 0L,
+    val fastest10kPaceSeconds: Long = 0L,
+    val fastest21kPaceSeconds: Long = 0L,
+    val fastest42kPaceSeconds: Long = 0L,
     val longestRunDistanceMeters: Float = 0f,
     val totalRunsCount: Int = 0,
     val totalKilometers: Float = 0f,
