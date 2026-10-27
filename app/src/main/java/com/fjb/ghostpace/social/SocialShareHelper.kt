@@ -22,6 +22,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.cos
 
 object SocialShareHelper {
 
@@ -162,7 +163,6 @@ object SocialShareHelper {
     ) {
         val rect = RectF(x, y, x + width, y + height)
 
-        // Card background for route
         val bgPaint = Paint().apply {
             isAntiAlias = true
             color = Color.parseColor("#0F141C")
@@ -188,11 +188,11 @@ object SocialShareHelper {
             return
         }
 
+        // Límites correctos (funcionan con latitudes y longitudes negativas)
         var minLat = Double.MAX_VALUE
-        var maxLat = Double.MIN_VALUE
+        var maxLat = -Double.MAX_VALUE
         var minLng = Double.MAX_VALUE
-        var maxLng = Double.MIN_VALUE
-
+        var maxLng = -Double.MAX_VALUE
         for (p in points) {
             minLat = min(minLat, p.latitude)
             maxLat = max(maxLat, p.latitude)
@@ -201,65 +201,60 @@ object SocialShareHelper {
         }
 
         val padding = 45f
-        val mapW = width - (padding * 2)
-        val mapH = height - (padding * 2)
+        val mapW = width - padding * 2
+        val mapH = height - padding * 2
 
-        val latSpan = max(maxLat - minLat, 0.0001)
-        val lngSpan = max(maxLng - minLng, 0.0001)
+        // Corrige la longitud por la latitud para que la ruta no se deforme
+        val lngScale = cos(Math.toRadians((minLat + maxLat) / 2))
+        val geoW = max((maxLng - minLng) * lngScale, 1e-6)
+        val geoH = max(maxLat - minLat, 1e-6)
+        val scale = min(mapW / geoW, mapH / geoH)
+        val offX = x + padding + (mapW - geoW * scale) / 2f
+        val offY = y + padding + (mapH - geoH * scale) / 2f
+
+        fun project(lat: Double, lng: Double): Pair<Float, Float> {
+            val px = (offX + (lng - minLng) * lngScale * scale).toFloat()
+            val py = (offY + (maxLat - lat) * scale).toFloat()
+            return Pair(px, py)
+        }
 
         val path = Path()
-        for (i in points.indices) {
-            val p = points[i]
-            // Project lat/lng to normalized card coordinates
-            val px = x + padding + ((p.longitude - minLng) / lngSpan * mapW).toFloat()
-            // Invert latitude because higher latitude is North (up)
-            val py = y + padding + ((maxLat - p.latitude) / latSpan * mapH).toFloat()
-
+        points.forEachIndexed { i, p ->
+            val (px, py) = project(p.latitude, p.longitude)
             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
 
-        // Draw glowing wide background line
-        val glowRoutePaint = Paint().apply {
+        canvas.drawPath(path, Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
             strokeWidth = 14f
             color = Color.parseColor("#4400F0FF")
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-        }
-        canvas.drawPath(path, glowRoutePaint)
+        })
 
-        // Draw sharp bright neon route
-        val routePaint = Paint().apply {
+        canvas.drawPath(path, Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
             strokeWidth = 6f
             color = Color.parseColor("#00F0FF")
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-        }
-        canvas.drawPath(path, routePaint)
+        })
 
-        // Start marker (green dot)
-        val first = points.first()
-        val startX = x + padding + ((first.longitude - minLng) / lngSpan * mapW).toFloat()
-        val startY = y + padding + ((maxLat - first.latitude) / latSpan * mapH).toFloat()
-        val startPaint = Paint().apply {
+        val (sx, sy) = project(points.first().latitude, points.first().longitude)
+        canvas.drawCircle(sx, sy, 10f, Paint().apply {
             isAntiAlias = true
             color = Color.parseColor("#00FF88")
-        }
-        canvas.drawCircle(startX, startY, 10f, startPaint)
+        })
 
-        // Finish marker (magenta dot)
-        val last = points.last()
-        val endX = x + padding + ((last.longitude - minLng) / lngSpan * mapW).toFloat()
-        val endY = y + padding + ((maxLat - last.latitude) / latSpan * mapH).toFloat()
-        val endPaint = Paint().apply {
+        val (ex, ey) = project(points.last().latitude, points.last().longitude)
+        canvas.drawCircle(ex, ey, 10f, Paint().apply {
             isAntiAlias = true
             color = Color.parseColor("#FF0055")
-        }
-        canvas.drawCircle(endX, endY, 10f, endPaint)
+        })
     }
+
 
     private fun drawMetricCard(
         canvas: Canvas,
