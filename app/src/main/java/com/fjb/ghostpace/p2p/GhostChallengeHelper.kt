@@ -34,28 +34,82 @@ object GhostChallengeHelper {
 
     private val gson = Gson()
     private const val PREFIX = "GPACE:"
+    private const val PREFIX_V2 = "GPACE2:"
+
+    data class ChallengeV2(
+        val d: Long,            // duración en segundos
+        val m: Int,             // distancia en metros
+        val p: Long,            // ritmo medio s/km
+        val r: List<List<Int>>  // puntos: [deltaLat, deltaLng] en unidades de 1e-5
+    )
 
     fun encodeChallenge(workout: Workout): String {
-        // Downsample points if there are too many (max 80 points) to keep payload very compact
-        val step = max(1, workout.points.size / 80)
-        val compactPoints = workout.points.filterIndexed { index, _ -> index % step == 0 }.map {
-            CompactPoint(it.latitude, it.longitude, it.timeOffsetMillis)
+        val step = max(1, workout.points.size / 30)
+        val pts = workout.points.filterIndexed { i, _ -> i % step == 0 }
+
+        var prevLat = 0
+        var prevLng = 0
+        val rows = pts.map { p ->
+            val lat = Math.round(p.latitude * 1e5).toInt()
+            val lng = Math.round(p.longitude * 1e5).toInt()
+            val row = listOf(lat - prevLat, lng - prevLng)
+            prevLat = lat
+            prevLng = lng
+            row
         }
 
-        val payload = ChallengePayload(
-            title = workout.title,
-            durationSeconds = workout.durationSeconds,
-            distanceMeters = workout.distanceMeters,
-            avgPaceSecondsPerKm = workout.avgPaceSecondsPerKm,
-            points = compactPoints
+        val payload = ChallengeV2(
+            d = workout.durationSeconds,
+            m = workout.distanceMeters.toInt(),
+            p = workout.avgPaceSecondsPerKm,
+            r = rows
         )
-
-        val json = gson.toJson(payload)
-        val compressed = compressString(json)
-        return PREFIX + compressed
+        val compressed = compressString(gson.toJson(payload))
+        return PREFIX_V2 + compressed
     }
 
     fun decodeChallenge(rawCode: String): Workout? {
+        val clean = rawCode.trim()
+        return try {
+            when {
+                clean.startsWith(PREFIX_V2) -> decodeV2(clean.removePrefix(PREFIX_V2))
+                clean.startsWith(PREFIX) -> decodeLegacy(clean.removePrefix(PREFIX))  // tu función actual
+                else -> decodeLegacy(clean)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    private fun decodeV2(base64: String): Workout {
+        val data = gson.fromJson(decompressString(base64), ChallengeV2::class.java)
+        var lat = 0
+        var lng = 0
+        val points = data.r.map { row ->
+            lat += row[0]
+            lng += row[1]
+            RoutePoint(
+                latitude = lat / 1e5,
+                longitude = lng / 1e5,
+                timeOffsetMillis = 0L
+            )
+        }
+        return Workout(
+            id = UUID.randomUUID().toString(),
+            title = "Reto de un amigo",
+            timestamp = System.currentTimeMillis(),
+            durationSeconds = data.d,
+            distanceMeters = data.m.toFloat(),
+            avgPaceSecondsPerKm = data.p,
+            calories = ((data.m / 1000f) * 72f).toInt(),
+            isFavorite = true,
+            points = points
+        )
+    }
+
+
+    fun decodeLegacy(rawCode: String): Workout? {
         return try {
             val clean = rawCode.trim()
             val base64 = if (clean.startsWith(PREFIX)) clean.removePrefix(PREFIX) else clean
@@ -87,6 +141,8 @@ object GhostChallengeHelper {
         }
     }
 
+
+
     private fun compressString(str: String): String {
         val byteOut = ByteArrayOutputStream()
         GZIPOutputStream(byteOut).use { gzip ->
@@ -105,11 +161,10 @@ object GhostChallengeHelper {
 
     fun shareChallenge(context: Context, workout: Workout) {
         val code = encodeChallenge(workout)
-        val shareText = "⚡ ¡TE RETO A UN DUELO FANTASMA EN GHOSTPACE! 👻\n\n" +
-                "📍 Ruta: ${workout.title}\n" +
-                "📏 Distancia: ${String.format("%.2f", workout.distanceKm)} km\n" +
-                "⏱️ Mi récord a batir: ${workout.formattedDuration} (${workout.formattedPace}/km)\n\n" +
-                "Copia el siguiente código y tócalo en GhostPace (Importar Reto) para correr contra mi fantasma:\n\n" +
+        val shareText = "⚡ Te reto en GhostPace 👻\n" +
+                "🏁 ${workout.title} · ${String.format("%.2f", workout.distanceKm)} km\n" +
+                "⏱️ Récord: ${workout.formattedDuration} (${workout.formattedPace}/km)\n\n" +
+                "Copia este código en GhostPace > Importar Reto:\n" +
                 code
 
         val intent = Intent(Intent.ACTION_SEND).apply {
