@@ -55,6 +55,7 @@ import com.fjb.ghostpace.service.TrackingService
 import com.fjb.ghostpace.ui.components.GhostBanner
 import com.fjb.ghostpace.ui.components.MetricCard
 import com.fjb.ghostpace.ui.components.MiniPlayerBar
+import com.fjb.ghostpace.ui.components.RunHelpSheet
 import com.fjb.ghostpace.ui.theme.DarkBackground
 import com.fjb.ghostpace.ui.theme.DarkSurface
 import com.fjb.ghostpace.ui.theme.NeonCyan
@@ -74,6 +75,7 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Info
 
 @Composable
 fun RunScreen(
@@ -128,6 +130,8 @@ fun RunScreen(
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         )
     }
+
+    var showHelp by remember { mutableStateOf(false) }
 
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val coroutineScope = rememberCoroutineScope()
@@ -285,6 +289,22 @@ fun RunScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = { showHelp = true },
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(DarkSurface)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Ayuda",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
                 IconButton(
                     onClick = {
                         TrackingService.isVoiceCoachEnabled.value = !isVoiceEnabled
@@ -517,5 +537,9 @@ fun RunScreen(
                 }
             }
         }
+    }
+
+    if (showHelp) {
+        RunHelpSheet(onDismiss = { showHelp = false })
     }
 }
