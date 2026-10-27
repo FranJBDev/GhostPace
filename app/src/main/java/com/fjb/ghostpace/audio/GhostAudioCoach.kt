@@ -15,7 +15,7 @@ class GhostAudioCoach(context: Context) : TextToSpeech.OnInitListener {
     private var isInitialized = false
     var isEnabled: Boolean = true
 
-    private var lastAnnouncedKm = 0
+    private var lastAnnouncedStep = 0 // cada 500 m
     private var hasAnnouncedOvertake = false
 
     override fun onInit(status: Int) {
@@ -40,7 +40,7 @@ class GhostAudioCoach(context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun reset() {
-        lastAnnouncedKm = 0
+        lastAnnouncedStep = 0
         hasAnnouncedOvertake = false
     }
 
@@ -54,35 +54,66 @@ class GhostAudioCoach(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
+    fun speak(text: String, force: Boolean = false) {
+        if (!isEnabled || !isInitialized || tts == null) return
+        if (!force && tts?.isSpeaking == true) return
+        val utteranceId = "GHOST_COACH_${System.currentTimeMillis()}"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        } else {
+            tts?.speak(text, TextToSpeech.QUEUE_ADD, null)
+        }
+    }
+
+
+    fun announceGhostFinished(ghostBeat: Boolean) {
+        speak(
+            if (ghostBeat) "¡Le ganaste al fantasma! Ya terminó la ruta."
+            else "El fantasma terminó la ruta. Sigue, tú puedes.",
+            force = true
+        )
+    }
+
+    fun announcePaceTrend(deltaSecPerKm: Float) {
+        when {
+            deltaSecPerKm > 10f -> speak("Bajaste el ritmo. Vamos, recupera el paso.")
+            deltaSecPerKm < -10f -> speak("¡Muy bien, vas más rápido! Sigue así.")
+        }
+    }
+
+
+    fun checkAndAnnounceKm(distanceMeters: Float, avgPaceSec: Long, ghostDeltaMeters: Float, hasGhost: Boolean) {
+        val step = (distanceMeters / 500f).toInt()
+        if (step == 0 || step <= lastAnnouncedStep) return
+        lastAnnouncedStep = step
+
+        val km = step / 2
+        val distText = when {
+            step % 2 == 0 -> "$km kilómetros"
+            km == 0 -> "medio kilómetro"
+            else -> "$km kilómetros y medio"
+        }
+
+        val message = StringBuilder("$distText. ")
+        if (avgPaceSec in 1..3600) {
+            message.append("Ritmo medio ${avgPaceSec / 60} minutos ${avgPaceSec % 60} segundos. ")
+        }
+        if (hasGhost) {
+            val deltaInt = abs(ghostDeltaMeters.toInt())
+            if (ghostDeltaMeters >= 0) {
+                message.append("Vas $deltaInt metros por delante.")
+            } else {
+                message.append("Tu fantasma va $deltaInt metros adelante.")
+            }
+        }
+        speak(message.toString())
+    }
+
     fun announceStart(hasGhost: Boolean, ghostTitle: String?) {
         if (hasGhost && !ghostTitle.isNullOrEmpty()) {
             speak("Duelo iniciado en $ghostTitle. A la caza de tu fantasma.")
         } else {
             speak("Entrenamiento iniciado. ¡Que tengas una excelente carrera!")
-        }
-    }
-
-    fun checkAndAnnounceKm(distanceMeters: Float, avgPaceSec: Long, ghostDeltaMeters: Float, hasGhost: Boolean) {
-        val currentKm = (distanceMeters / 1000f).toInt()
-        if (currentKm > lastAnnouncedKm && currentKm > 0) {
-            lastAnnouncedKm = currentKm
-
-            val min = avgPaceSec / 60
-            val sec = avgPaceSec % 60
-            val paceText = if (avgPaceSec in 1..3600) "$min minutos $sec segundos" else "ritmo no disponible"
-
-            val message = StringBuilder("Kilómetro $currentKm completado. Ritmo medio: $paceText por kilómetro. ")
-
-            if (hasGhost) {
-                val deltaInt = abs(ghostDeltaMeters.toInt())
-                if (ghostDeltaMeters >= 0) {
-                    message.append("¡Excelente! Vas $deltaInt metros por delante de tu fantasma.")
-                } else {
-                    message.append("Tu fantasma va $deltaInt metros adelante. ¡Aumenta la cadencia!")
-                }
-            }
-
-            speak(message.toString())
         }
     }
 
@@ -99,9 +130,11 @@ class GhostAudioCoach(context: Context) : TextToSpeech.OnInitListener {
     fun announceFinish(ghostBeat: Boolean, totalKm: Float) {
         val kmText = String.format(Locale.getDefault(), "%.1f", totalKm)
         if (ghostBeat) {
-            speak("¡Carrera finalizada! ¡Derrotaste a tu fantasma en $kmText kilómetros! Récord superado.")
+            speak("¡Carrera finalizada! ¡Derrotaste a tu fantasma en $kmText kilómetros! Récord superado.",
+                force = true)
         } else {
-            speak("Carrera finalizada. $kmText kilómetros completados. ¡Gran esfuerzo!")
+            speak("Carrera finalizada. $kmText kilómetros completados. ¡Gran esfuerzo!",
+                force = true)
         }
     }
 

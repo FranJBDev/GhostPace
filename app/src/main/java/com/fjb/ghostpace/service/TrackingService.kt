@@ -108,6 +108,10 @@ class TrackingService : Service() {
     private var lastLocation: Location? = null
     private var elapsedSeconds = 0L
     private var isPaused = false
+    private var ghostFinishedAnnounced = false
+    private var lastCheckDistance = 0f
+    private var lastCheckElapsed = 0L
+    private var lastWindowPace = 0f
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -145,6 +149,11 @@ class TrackingService : Service() {
     }
 
     private fun startTracking() {
+        ghostFinishedAnnounced = false
+        lastCheckDistance = 0f
+        lastCheckElapsed = 0L
+        lastWindowPace = 0f
+
         routePoints.clear()
         totalDistanceMeters = 0f
         lastLocation = null
@@ -220,16 +229,26 @@ class TrackingService : Service() {
                         (elapsedSeconds / currentKm).toLong()
                     } else 0L
 
-                    // Estimated calories: 72 kcal per km for average 70kg runner
                     val calories = (currentKm * 72f).toInt()
-
-                    // Ghost runner calculation
                     val ghostDelta = calculateGhostDelta(elapsedSeconds, totalDistanceMeters)
-                    val ghostBeat = (activeGhostTrack != null && ghostDelta > 0 && totalDistanceMeters >= (activeGhostTrack?.distanceMeters ?: Float.MAX_VALUE))
+                    val ghostBeat = (activeGhostTrack != null && ghostDelta > 0 &&
+                            totalDistanceMeters >= (activeGhostTrack?.distanceMeters ?: Float.MAX_VALUE))
 
                     audioCoach.isEnabled = isVoiceCoachEnabled.value
                     audioCoach.checkAndAnnounceKm(totalDistanceMeters, avgPace, ghostDelta, activeGhostTrack != null)
                     audioCoach.checkOvertake(ghostDelta, activeGhostTrack != null)
+
+                    // El fantasma terminó la ruta (solo una vez)
+                    val ghost = activeGhostTrack
+                    if (ghost != null && !ghostFinishedAnnounced &&
+                        ghost.durationSeconds > 0 && elapsedSeconds >= ghost.durationSeconds) {
+                        ghostFinishedAnnounced = true
+                        audioCoach.announceGhostFinished(
+                            ghostBeat = totalDistanceMeters >= ghost.distanceMeters
+                        )
+                    }
+
+                    checkPaceTrend()
 
                     _trackingState.value = _trackingState.value.copy(
                         elapsedSeconds = elapsedSeconds,
@@ -244,6 +263,22 @@ class TrackingService : Service() {
                     }
                 }
             }
+        }
+    }
+
+    private fun checkPaceTrend() {
+        if (elapsedSeconds - lastCheckElapsed < 60L) return
+        val windowDist = totalDistanceMeters - lastCheckDistance
+        val windowSec = (elapsedSeconds - lastCheckElapsed).toFloat()
+        if (windowDist > 50f) {
+            val windowPace = windowSec / (windowDist / 1000f) // segundos por km
+            if (lastWindowPace > 0f) {
+                // positivo = más lento, negativo = más rápido
+                audioCoach.announcePaceTrend(windowPace - lastWindowPace)
+            }
+            lastWindowPace = windowPace
+            lastCheckDistance = totalDistanceMeters
+            lastCheckElapsed = elapsedSeconds
         }
     }
 
