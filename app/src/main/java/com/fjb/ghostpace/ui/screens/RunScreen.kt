@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.toArgb
 import com.fjb.ghostpace.ui.map.GoogleMapProvider
+import com.fjb.ghostpace.ui.map.MapLibreProvider
 import com.fjb.ghostpace.ui.map.MapProvider
 import com.fjb.ghostpace.ui.map.MapState
 import com.fjb.ghostpace.ui.map.MapPoint
@@ -175,9 +176,8 @@ fun RunScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
 
-
-
-        val mapProvider: MapProvider = GoogleMapProvider
+        val mapProvider: MapProvider = MapLibreProvider
+        //val mapProvider: MapProvider = GoogleMapProvider
 
         val mapState = MapState(
             runnerRoute = if (trackingData.points.size >= 2) MapRoute(
@@ -204,8 +204,7 @@ fun RunScreen(
 
         mapProvider.MapView(
             state = mapState,
-            modifier = Modifier.fillMaxSize(),
-            onRecenterRequested = centerOnUserLocation
+            modifier = Modifier.fillMaxSize()
         )
 
         // 2. Top Stats Floating Dashboard

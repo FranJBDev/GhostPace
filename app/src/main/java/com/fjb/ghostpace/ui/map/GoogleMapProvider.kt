@@ -25,8 +25,7 @@ object GoogleMapProvider : MapProvider {
     @Composable
     override fun MapView(
         state: MapState,
-        modifier: Modifier,
-        onRecenterRequested: (() -> Unit)?
+        modifier: Modifier
     ) {
         val cameraState = rememberCameraPositionState {
             position = CameraPosition.fromLatLngZoom(

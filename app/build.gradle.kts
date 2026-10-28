@@ -55,6 +55,8 @@ dependencies {
     implementation(libs.play.services.maps)
     implementation(libs.maps.compose)
 
+    implementation("org.maplibre.gl:android-sdk:11.8.6")
+
     // JSON persistence
     implementation(libs.gson)
 
