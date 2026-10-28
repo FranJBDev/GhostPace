@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -36,7 +34,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +47,6 @@ import com.fjb.ghostpace.audio.MusicPlayerManager
 import com.fjb.ghostpace.data.model.GhostEvolutionCalculator
 import com.fjb.ghostpace.data.model.Workout
 import com.fjb.ghostpace.data.repository.WorkoutRepository
-import com.fjb.ghostpace.service.LiveTrackingData
 import com.fjb.ghostpace.service.TrackingService
 import com.fjb.ghostpace.ui.components.GhostBanner
 import com.fjb.ghostpace.ui.components.MetricCard
@@ -63,19 +59,16 @@ import com.fjb.ghostpace.ui.theme.NeonGreen
 import com.fjb.ghostpace.ui.theme.NeonMagenta
 import com.fjb.ghostpace.ui.theme.NeonYellow
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
-import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.toArgb
+import com.fjb.ghostpace.ui.map.GoogleMapProvider
+import com.fjb.ghostpace.ui.map.MapProvider
+import com.fjb.ghostpace.ui.map.MapState
+import com.fjb.ghostpace.ui.map.MapPoint
+import com.fjb.ghostpace.ui.map.MapRoute
+import com.google.android.gms.location.Priority
 
 @Composable
 fun RunScreen(
@@ -110,13 +103,15 @@ fun RunScreen(
         }
     }
 
-    val initialLatLng = remember {
-        getCachedLocation() ?: LatLng(19.4326, -99.1332)
+    val initialPoint: MapPoint? = remember {
+        getCachedLocation()?.let { MapPoint(it.latitude, it.longitude) }
     }
 
-    val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(initialLatLng, 15f)
-    }
+    var showHelp by remember { mutableStateOf(false) }
+    var recenterRequest by remember { mutableIntStateOf(0) }
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+
+    var deviceLocation by remember { mutableStateOf(initialPoint) }
 
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -124,53 +119,24 @@ fun RunScreen(
                 context,
                 android.Manifest.permission.ACCESS_FINE_LOCATION
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         )
     }
 
-    var showHelp by remember { mutableStateOf(false) }
-
-    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
-    val coroutineScope = rememberCoroutineScope()
 
     val centerOnUserLocation: () -> Unit = {
-        val cached = getCachedLocation()
-        if (cached != null) {
-            coroutineScope.launch {
-                cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(cached, 15f))
-            }
-        }
         if (hasLocationPermission) {
             try {
-                fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
-                    if (loc != null) {
-                        android.util.Log.i("GhostPaceGPS", "LastLocation: lat=${loc.latitude}, lng=${loc.longitude}")
-                        coroutineScope.launch {
-                            cameraPositionState.animate(
-                                CameraUpdateFactory.newLatLngZoom(
-                                    LatLng(loc.latitude, loc.longitude),
-                                    15f
-                                )
-                            )
+                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnSuccessListener { loc ->
+                        if (loc != null) {
+                            deviceLocation = MapPoint(loc.latitude, loc.longitude)
+                            recenterRequest++
                         }
                     }
-                }
-                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).addOnSuccessListener { loc ->
-                    if (loc != null) {
-                        android.util.Log.i("GhostPaceGPS", "CurrentLocation: lat=${loc.latitude}, lng=${loc.longitude}")
-                        coroutineScope.launch {
-                            cameraPositionState.animate(
-                                CameraUpdateFactory.newLatLngZoom(
-                                    LatLng(loc.latitude, loc.longitude),
-                                    15f
-                                )
-                            )
-                        }
-                    }
-                }
             } catch (_: SecurityException) {}
         }
     }
@@ -206,65 +172,41 @@ fun RunScreen(
         }
     }
 
-    val runnerPoints = trackingData.points.map { it.toLatLng() }
-    val ghostPoints = trackingData.ghostTrack?.points?.map { it.toLatLng() } ?: emptyList()
-
-    // Smoothly follow the runner's location when GPS moves
-    LaunchedEffect(runnerPoints.size) {
-        if (runnerPoints.isNotEmpty()) {
-            val lastPoint = runnerPoints.last()
-            cameraPositionState.animate(CameraUpdateFactory.newLatLng(lastPoint))
-        }
-    }
-
 
     Box(modifier = Modifier.fillMaxSize()) {
 
 
 
-        // 1. Google Maps View
-        GoogleMap(
-            modifier = Modifier.fillMaxSize(),
-            cameraPositionState = cameraPositionState,
-            properties = MapProperties(
-                isMyLocationEnabled = hasLocationPermission
-            ),
-            uiSettings = MapUiSettings(
-                zoomControlsEnabled = false,
-                myLocationButtonEnabled = false,
-                compassEnabled = true
-            ),
-            contentPadding = PaddingValues(
-                top = 210.dp,
-                bottom = 200.dp
-            )
-        ) {
-            // Draw Ghost Route with evolving rank color if active
-            if (ghostPoints.size >= 2) {
-                Polyline(
-                    points = ghostPoints,
-                    color = streakInfo.rank.color.copy(alpha = 0.65f),
+        val mapProvider: MapProvider = GoogleMapProvider
+
+        val mapState = MapState(
+            runnerRoute = if (trackingData.points.size >= 2) MapRoute(
+                points = trackingData.points.map { MapPoint(it.latitude, it.longitude) },
+                color = 0xFF00F0FFL,
+                width = 14f,
+            ) else null,
+            ghostRoute = trackingData.ghostTrack?.points?.takeIf { it.size >= 2 }?.let { pts ->
+                MapRoute(
+                    points = pts.map { MapPoint(it.latitude, it.longitude) },
+                    color = streakInfo.rank.color.toArgbLong(),
                     width = 12f
                 )
-            }
+            },
+            start = trackingData.points.firstOrNull()?.let { MapPoint(it.latitude, it.longitude) },
+            cameraTarget = trackingData.points.lastOrNull()
+                ?.let { MapPoint(it.latitude, it.longitude) }
+                ?: initialPoint,
+            cameraZoom = 15f,
+            showMyLocation = hasLocationPermission,
+            recenterRequest = recenterRequest,
+            recenterTarget = deviceLocation
+        )
 
-            // Draw Runner Active Path in vibrant Cyan
-            if (runnerPoints.size >= 2) {
-                Polyline(
-                    points = runnerPoints,
-                    color = NeonCyan,
-                    width = 14f
-                )
-            }
-
-            // Start marker
-            if (runnerPoints.isNotEmpty()) {
-                Marker(
-                    state = MarkerState(position = runnerPoints.first()),
-                    title = "Inicio de carrera"
-                )
-            }
-        }
+        mapProvider.MapView(
+            state = mapState,
+            modifier = Modifier.fillMaxSize(),
+            onRecenterRequested = centerOnUserLocation
+        )
 
         // 2. Top Stats Floating Dashboard
         Column(
@@ -382,7 +324,9 @@ fun RunScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 IconButton(
-                    onClick = centerOnUserLocation,
+                    onClick = {
+                        centerOnUserLocation()
+                    },
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
@@ -543,3 +487,5 @@ fun RunScreen(
         RunHelpSheet(onDismiss = { showHelp = false })
     }
 }
+
+fun Color.toArgbLong(): Long = this.toArgb().toLong() and 0xFFFFFFFFL
