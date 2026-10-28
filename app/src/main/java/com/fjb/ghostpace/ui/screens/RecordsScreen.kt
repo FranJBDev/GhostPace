@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fjb.ghostpace.data.model.GhostEvolutionCalculator
-import com.fjb.ghostpace.data.model.GhostRank
 import com.fjb.ghostpace.data.model.Workout
 import com.fjb.ghostpace.data.repository.WorkoutRepository
 import com.fjb.ghostpace.social.SocialShareHelper
@@ -56,6 +55,17 @@ import com.fjb.ghostpace.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material.icons.filled.FileDownload
+import android.content.Intent
+import androidx.core.content.FileProvider
+import com.fjb.ghostpace.data.export.GpxExporter
+import java.io.File
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material3.TextButton
+import com.fjb.ghostpace.data.export.GpxImporter
+
 
 @Composable
 fun RecordsScreen(
@@ -65,6 +75,17 @@ fun RecordsScreen(
     val records by repository.personalRecords.collectAsState()
     val workouts by repository.workouts.collectAsState()
     val streakInfo = remember(workouts) { GhostEvolutionCalculator.calculate(workouts) }
+
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.openInputStream(it)?.use { stream ->
+                GpxImporter.fromGpx(stream)?.let { workout -> repository.saveWorkout(workout) }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -219,6 +240,11 @@ fun RecordsScreen(
             fontWeight = FontWeight.Bold
         )
 
+        TextButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
+            Icon(Icons.Default.FileUpload, contentDescription = "Importar GPX", tint = NeonCyan)
+            Text("Importar GPX", color = TextSecondary)
+        }
+
         Spacer(modifier = Modifier.height(10.dp))
 
         if (workouts.isEmpty()) {
@@ -251,6 +277,9 @@ fun RecordsScreen(
                         },
                         onDelete = {
                             repository.deleteWorkout(item.id)
+                        },
+                        onExportGpx = {
+                            exportGpx(context, item)
                         }
                     )
                 }
@@ -264,7 +293,8 @@ fun WorkoutHistoryRow(
     workout: Workout,
     onShare: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onExportGpx: () -> Unit
 ) {
     val dateFormat = SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.getDefault())
     val dateStr = dateFormat.format(Date(workout.timestamp))
@@ -334,6 +364,19 @@ fun WorkoutHistoryRow(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+
+                // Export GPX
+                IconButton(
+                    onClick = onExportGpx,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FileDownload,
+                        contentDescription = "Exportar GPX",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -374,4 +417,20 @@ fun WorkoutHistoryRow(
             }
         }
     }
+
+}
+
+fun exportGpx(context: Context, workout: Workout) {
+    val dir = File(context.cacheDir, "export").apply { mkdirs() }
+    val file = File(dir, "ghostpace_${workout.id}.gpx")
+    file.writeText(GpxExporter.toGpx(workout))
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/gpx+xml"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(
+        Intent.createChooser(intent, "Exportar carrera").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
 }
