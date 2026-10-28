@@ -66,18 +66,26 @@ object MapLibreProvider : MapProvider {
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
+                try {
+                    map?.locationComponent?.isLocationComponentEnabled = false
+                } catch (_: SecurityException) {}
                 mapView.onDestroy()
             }
         }
+
+        var styleLoaded by remember { mutableStateOf(false) }
 
         AndroidView(
             modifier = modifier,
             factory = { mapView }
         ) {
-            mapView.getMapAsync { m ->
-                map = m
-                m.setStyle(Style.Builder().fromUri(STYLE_URL)) { style ->
-                    enableLocation(context, m, style, state.showMyLocation)
+            if (!styleLoaded) {
+                mapView.getMapAsync { m ->
+                    map = m
+                    m.setStyle(Style.Builder().fromUri(STYLE_URL)) { style ->
+                        styleLoaded = true
+                        enableLocation(context, m, style, state.showMyLocation)
+                    }
                 }
             }
         }
@@ -132,6 +140,7 @@ object MapLibreProvider : MapProvider {
         hasPermission: Boolean
     ) {
         if (!hasPermission) return
+        if (map.style !== style) return
         try {
             val options = LocationComponentActivationOptions
                 .builder(context, style)
