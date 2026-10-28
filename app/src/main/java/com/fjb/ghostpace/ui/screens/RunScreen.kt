@@ -63,7 +63,6 @@ import com.google.android.gms.maps.model.LatLng
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.toArgb
-import com.fjb.ghostpace.ui.map.GoogleMapProvider
 import com.fjb.ghostpace.ui.map.MapLibreProvider
 import com.fjb.ghostpace.ui.map.MapProvider
 import com.fjb.ghostpace.ui.map.MapState
